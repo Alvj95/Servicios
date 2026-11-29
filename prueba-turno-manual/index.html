@@ -94,7 +94,7 @@
   // completa pero sin romper nada.
   if('serviceWorker' in navigator){
     window.addEventListener('load', function(){
-      navigator.Promise.reject('prueba').catch(function(err){
+      Promise.reject('prueba').catch(function(err){
         console.log('Service worker no disponible todavía (sube sw.js a la misma carpeta):', err);
       });
     });
@@ -40696,13 +40696,35 @@ window.tmwDesdeReserva=function(){
   else if(F.tipo==='trabajado'&&F.modoTrabajado==='reserva') F.modoTrabajado=null;
   else if(F.tipo==='art5152'&&F.modoArt5152==='reserva') F.modoArt5152=null;
   renderFormBody(); tmwAbrir(); };
-var _rfb=renderFormBody;
-renderFormBody=function(){ _rfb.apply(this, arguments);
-  try{ var t=F.tipo, b=document.getElementById('form-body'); if(!b||b.querySelector('.tmw-entrar')) return;
-    var normal=(t==='trabajado'&&F.modoTrabajado!=='reserva')||t==='ordinario'||(t==='art5152'&&F.modoArt5152!=='reserva');
-    var reserva=t==='reserva'||(t==='trabajado'&&F.modoTrabajado==='reserva')||(t==='art5152'&&F.modoArt5152==='reserva');
-    if(normal) b.insertAdjacentHTML('afterbegin','<button class="tmw-entrar" onclick="tmwAbrir()">🔎 <span><b>Rellenar por número de tren</b><small>Tren alternativo o reserva con tren: te lo relleno con tus datos</small></span><i>›</i></button>');
-    else if(reserva) b.insertAdjacentHTML('afterbegin','<button class="tmw-entrar" onclick="tmwDesdeReserva()">🔎 <span><b>Rellenar como alternativo o reserva con tren</b><small>¿Te han asignado un tren? Pon el número y te relleno el turno</small></span><i>›</i></button>'); }catch(e){} };
+// ── Dónde se entra (B1 · C2 · C3) ──
+var NOTA_RES='Reserva con tren asignado';
+function notaRes(){ if(!/Reserva con tren asignado/.test(F.notas||'')) F.notas=(F.notas?F.notas+' · ':'')+NOTA_RES; }
+// B1 · Al poner una Reserva: pestañas «Solo reserva» / «Me han dado tren»
+window.tmwResTren=function(){ if(!selDay) return; closeOv('ov-toma-deje-reserva');
+  resetF('ordinario'); notaRes(); abrirForm(false); tmwAbrir(); };
+var _amr=abrirModalTomaDejeReserva;
+abrirModalTomaDejeReserva=function(){ _amr.apply(this, arguments);
+  try{ var sh=document.querySelector('#ov-toma-deje-reserva .confirm-sh'), tx=sh&&sh.querySelector('.conf-txt'); if(!tx||sh.querySelector('.tmw-rseg')) return;
+    tx.insertAdjacentHTML('afterend','<div class="tmw-rseg"><button class="on">⏳ Solo reserva</button><button onclick="tmwResTren()">🚆 Me han dado tren</button></div>'); }catch(e){} };
+// C2 · Día que ya es reserva: «¿Te han dado tren?» (como Pinchar / Verificar, pero rellenando por nº de tren)
+window.tmwPinchaTren=function(){ if(!selDay) return; verificarReserva(); notaRes(); tmwAbrir(); };
+// C3 · Día con turno: «Cambiar tren» al lado de Editar
+window.tmwCambiaTren=function(){ if(!selDay) return; editarTurno(); setTimeout(function(){ tmwAbrir(); W.ida=''; W.vta=''; pinta(); },0); };
+function enTarjeta(){
+  var b=document.getElementById('dia-card-body'); if(!b) return;
+  var t=selDay&&selDay.t; if(!t) return;
+  if(t.tipo==='reserva'&&!b.querySelector('.tmw-ask')){
+    var p=b.querySelector('button[onclick="verificarReserva()"]');
+    if(p) p.insertAdjacentHTML('beforebegin','<button class="tmw-ask" onclick="tmwPinchaTren()"><span>🚆 ¿Te han dado tren?</span><em>Poner nº ›</em></button>');
+  }
+  if(/^(ordinario|trabajado|art5152|vuelta-pernocta|pernocta3-intermedio)$/.test(t.tipo)&&!(t.tipo!=='ordinario'&&(t.modoTrabajado==='reserva'||t.modoArt5152==='reserva'))){
+    b.querySelectorAll('button.dct-btn-edit[onclick="editarTurno()"]').forEach(function(e){
+      var row=e.parentNode; if(row.nextElementSibling&&row.nextElementSibling.classList.contains('tmw-crow')) return;
+      row.insertAdjacentHTML('afterend','<div class="dct-row-main tmw-crow" style="margin-top:0"><button class="dct-btn-edit tmw-cambia" style="grid-column:1/-1;flex:1;width:100%" onclick="tmwCambiaTren()">🔄 Me han cambiado el tren</button></div>'); });
+  }
+}
+(function(){ var b=document.getElementById('dia-card-body'); if(!b) return; var o=false;
+  new MutationObserver(function(){ if(o) return; o=true; try{ enTarjeta(); }catch(e){} o=false; }).observe(b,{childList:true,subtree:true}); })();
 
 (function(){ var s=document.createElement('style'); s.textContent=
  '.tmw-entrar{display:flex;align-items:center;gap:10px;width:calc(100% - 24px);margin:10px 12px 4px;padding:12px 14px;border-radius:14px;border:1.5px solid rgba(245,158,11,.6);background:rgba(245,158,11,.12);color:var(--tx,#F8FAFC);font:inherit;text-align:left;cursor:pointer;font-size:20px}'+
@@ -40713,12 +40735,12 @@ renderFormBody=function(){ _rfb.apply(this, arguments);
  '.tmw-cerrar{position:absolute;top:12px;right:12px;background:none;border:0;color:var(--tx2,#94A3B8);font-size:18px;cursor:pointer}'+
  '.tmw-pasos{display:flex;gap:4px;margin-top:8px}.tmw-pasos i{flex:1;height:4px;border-radius:3px;background:var(--div,#1E3350)}.tmw-pasos i.on{background:#F59E0B}'+
  '.tmw-bd{flex:1;overflow-y:auto;padding:14px}.tmw-ft{display:flex;gap:8px;padding:12px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--div,#1E3350)}'+
- '.tmw-b{flex:1;border-radius:12px;padding:12px;font:900 14px inherit;cursor:pointer;border:0}.tmw-b.p{background:linear-gradient(135deg,#F59E0B,#EA580C);color:#1C1917}.tmw-b.s{background:none;border:1.5px solid #334155;color:#CBD5E1}'+
- '.tmw-seg{display:flex;background:#0B1729;border-radius:12px;padding:3px;gap:3px;margin-bottom:10px}.tmw-seg button{flex:1;border:0;background:none;color:#94A3B8;font:800 13px inherit;padding:9px 0;border-radius:9px;cursor:pointer}.tmw-seg .on{background:#F59E0B;color:#1C1917}'+
+ '.tmw-b{flex:1;border-radius:12px;padding:12px;font-family:inherit;font-weight:900;font-size:14px;cursor:pointer;border:0}.tmw-b.p{background:linear-gradient(135deg,#F59E0B,#EA580C);color:#1C1917}.tmw-b.s{background:none;border:1.5px solid #334155;color:#CBD5E1}'+
+ '.tmw-seg{display:flex;background:#0B1729;border-radius:12px;padding:3px;gap:3px;margin-bottom:10px}.tmw-seg button{flex:1;border:0;background:none;color:#94A3B8;font-family:inherit;font-weight:800;font-size:13px;padding:9px 0;border-radius:9px;cursor:pointer}.tmw-seg .on{background:#F59E0B;color:#1C1917}'+
  '.tmw-lbl{font-size:10.5px;font-weight:900;color:#64748B;letter-spacing:1px;margin:10px 0 5px}.tmw-dia{background:#3B1F7A;color:#DDD6FE;border-radius:6px;padding:2px 6px;margin-left:4px}'+
  '.tmw-fld{display:flex;align-items:center;gap:8px;background:#F8FAFC;border-radius:12px;padding:4px 10px;margin-bottom:6px}.tmw-fld.sub{margin-left:18px;background:#E2E8F0}'+
- '.tmw-fld input{flex:1;min-width:0;border:0;background:none;font:900 18px inherit;color:#0F172A;padding:6px 0;outline:none}.tmw-fld span{font-size:10.5px;font-weight:800;text-align:right}.tmw-ok{color:#15803D}.tmw-no{color:#9A3412}'+
- '.tmw-x{border:0;background:none;color:#64748B;font-size:14px;cursor:pointer}.tmw-add{border:0;background:none;color:#F59E0B;font:800 12.5px inherit;margin:0 0 4px 18px;cursor:pointer}'+
+ '.tmw-fld input{flex:1;min-width:0;border:0;background:none;font-family:inherit;font-weight:900;font-size:18px;color:#0F172A;padding:6px 0;outline:none}.tmw-fld span{font-size:10.5px;font-weight:800;text-align:right}.tmw-ok{color:#15803D}.tmw-no{color:#9A3412}'+
+ '.tmw-x{border:0;background:none;color:#64748B;font-size:14px;cursor:pointer}.tmw-add{border:0;background:none;color:#F59E0B;font-family:inherit;font-weight:800;font-size:12.5px;margin:0 0 4px 18px;cursor:pointer}'+
  '.tmw-mini{font-size:12px;color:#94A3B8;margin-top:10px;line-height:1.45}.tmw-mini b{color:#F8FAFC}'+
  '.tmw-warn{font-size:12.5px;color:#FDE68A;background:#2A1C05;border:1px solid #92400E;border-radius:10px;padding:9px 11px;margin-bottom:10px;line-height:1.45}'+
  '.tmw-op,.tmw-ok2{display:block;width:100%;text-align:left;background:#132236;border:1.5px solid #1E3350;border-radius:14px;padding:11px 12px;margin-bottom:8px;color:inherit;font:inherit;cursor:pointer}.tmw-op.sel{border-color:#F59E0B;background:rgba(245,158,11,.1)}'+
@@ -40729,6 +40751,10 @@ renderFormBody=function(){ _rfb.apply(this, arguments);
  '.tmw-tag{font-size:9.5px;font-weight:900;border-radius:5px;padding:1px 5px;margin-left:4px}.tmw-tag.t{background:#14532D;color:#86EFAC}.tmw-tag.d{background:#334155;color:#CBD5E1}'+
  '.tmw-sugs{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 8px}.tmw-sugs.sub{margin-left:18px}.tmw-sugs:empty{display:none}'+
  '.tmw-sug{background:#132236;border:1px solid #334155;border-radius:10px;padding:5px 9px;color:#F8FAFC;font:inherit;text-align:left;cursor:pointer}.tmw-sug b{display:block;font-size:13.5px}.tmw-sug small{display:block;font-size:10px;color:#94A3B8;max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'+
+ '.tmw-rseg{display:flex;background:var(--s2,#132236);border-radius:12px;padding:4px;gap:4px;margin:0 0 12px}.tmw-rseg button{flex:1;border:0;background:none;color:var(--tx2,#94A3B8);font-family:inherit;font-weight:800;font-size:13.5px;padding:10px 4px;border-radius:9px;cursor:pointer}.tmw-rseg .on{background:var(--s1,#0D1B2E);color:var(--tx,#F8FAFC)}.tmw-rseg button:last-child{color:#F59E0B}'+
+ '.tmw-ask{display:flex;align-items:center;gap:8px;width:100%;margin-top:8px;padding:10px 12px;background:rgba(245,158,11,.1);border:1.5px dashed rgba(245,158,11,.7);border-radius:12px;color:#FDE68A;font-family:inherit;font-weight:800;font-size:13.5px;cursor:pointer;text-align:left}.tmw-ask span{flex:1}.tmw-ask em{font-style:normal;background:#F59E0B;color:#1C1917;font-weight:900;border-radius:8px;padding:5px 9px;font-size:12px}'+
+ '.dct-foot-v2 .tmw-cambia{background:rgba(245,158,11,.12)!important;border:1.5px solid #F59E0B!important;color:#FDE68A!important}'+
+ '.tmw-fld input::placeholder{font-weight:500;font-size:16px;color:#94A3B8}'+
  '.tmw-sep{display:inline-block;font-size:10.5px;font-weight:900;color:#DDD6FE;background:#3B1F7A;border-radius:6px;padding:3px 8px;margin:2px 0 8px}';
  document.head.appendChild(s); })();
 })();
