@@ -40551,9 +40551,31 @@ function buscar(num){
     });
   });
   (typeof SF!=='undefined'?SF:[]).forEach(function(s){ if(s&&nTren(s.numTren)===num&&s.sal) pon({sal:s.sal, lle:s.lle||'', toma:s.hF||'', fin:s.hL||'', finDeje:false, fuente:'sf'}); });
+  // Horario General: días con ese tren como código (solo trae la ruta del día, la toma y el deje)
+  hgDias().forEach(function(d){ if(d.n!==num) return; var r=d.ruta;
+    pon({sal:r[0]||'', lle:r.length>1?r[1]:'', toma:d.ci||'', fin:d.co||'', finDeje:true, fuente:'hg', k:d.k, ruta:r}); });
   return out;
 }
-function etiqueta(r){ return r.fuente==='pdf'?'📄 TU HORARIO · '+fechaTxt(r.k).toUpperCase():r.fuente==='cal'?'📅 TU CALENDARIO · '+fechaTxt(r.k).toUpperCase():'🚉 ESTACIONES Y HORARIOS'; }
+var _hgCache=null;
+function hgDias(){
+  try{ var G=typeof BASES!=='undefined'&&BASES.global; if(!G||!G.data||!G.data.length) return [];
+    if(_hgCache&&_hgCache.d===G.data) return _hgCache.l;
+    var ma=G.mesAnio||{}, l=[];
+    G.data.forEach(function(e){ var days=e[2]||{}, ci=e[9]||{}, co=e[10]||{}, ru=e[11]||{};
+      Object.keys(days).forEach(function(dia){ var n=nTren(days[dia]); if(!/^\d{3,5}$/.test(String(days[dia]).trim().replace(/-?DH$/i,''))) return;
+        var ruta=String(ru[dia]||'').split(/\s+/).filter(Boolean).map(function(c){ return (typeof _pdfTraducirEstacion==='function'&&_pdfTraducirEstacion(c))||c; });
+        l.push({n:n, ci:ci[dia]||'', co:co[dia]||'', ruta:ruta, k:(ma.anio&&ma.mes)?(ma.anio+'-'+('0'+ma.mes).slice(-2)+'-'+('0'+dia).slice(-2)):''}); }); });
+    _hgCache={d:G.data, l:l}; return l; }catch(e){ return []; } }
+// Todos los números de tren guardados (para sugerirlos mientras se escribe)
+function guardados(){ var m={};
+  function add(n,info,f){ n=nTren(n); if(!n||n.length<3) return; if(!m[n]) m[n]={n:n, info:info||'', f:f}; }
+  Object.keys(typeof TV!=='undefined'?TV:{}).sort().reverse().forEach(function(k){ var t=TV[k]; if(!t||typeof t!=='object') return;
+    add(t.numTren, (t.sal||'')+' → '+(t.lle||''), 'cal'); add(t.numTrenVuelta, (t.sal2||'')+' → '+(t.lle2||''), 'cal');
+    (t.continuidad||[]).concat(t.continuidadVuelta||[]).forEach(function(c){ if(c) add(c.tren, (c.salida||'')+' → '+(c.llegada||''), 'cal'); }); });
+  (typeof SF!=='undefined'?SF:[]).forEach(function(s){ if(s) add(s.numTren, (s.sal||'')+' → '+(s.lle||''), 'sf'); });
+  hgDias().forEach(function(d){ add(d.n, d.ruta.slice(0,2).join(' → '), 'hg'); });
+  return m; }
+function etiqueta(r){ return r.fuente==='pdf'?'📄 TU HORARIO · '+fechaTxt(r.k).toUpperCase():r.fuente==='cal'?'📅 TU CALENDARIO · '+fechaTxt(r.k).toUpperCase():r.fuente==='hg'?'📋 HORARIO GENERAL'+(r.k?' · '+fechaTxt(r.k).toUpperCase():''):'🚉 ESTACIONES Y HORARIOS'; }
 function etiCls(r){ return r.fuente==='pdf'?'s1':r.fuente==='cal'?'s2':'s3'; }
 
 // ── Lista de trenes del asistente, en orden ──
@@ -40569,7 +40591,13 @@ window.tmwAbrir=function(){
   pinta(); var o=ov(); o.classList.add('on'); };
 window.tmwCerrar=function(){ ov().classList.remove('on'); };
 function ov(){ var o=document.getElementById('tmw-ov'); if(!o){ o=document.createElement('div'); o.id='tmw-ov'; o.className='tmw-ov'; document.body.appendChild(o); } return o; }
-window.tmwSet=function(campo,v,i){ v=nTren(v); if(i==null) W[campo]=v; else W[campo][i]=v; var r=document.getElementById('tmw-r-'+campo+(i==null?'':i)); if(r) r.innerHTML=chip(v); };
+window.tmwSet=function(campo,v,i){ v=nTren(v); if(i==null) W[campo]=v; else W[campo][i]=v; var id=campo+(i==null?'':i), r=document.getElementById('tmw-r-'+id); if(r) r.innerHTML=chip(v); sugiere(campo,i,v); };
+function sugiere(campo,i,v){ var id=campo+(i==null?'':i), c=document.getElementById('tmw-s-'+id); if(!c) return;
+  if(!W.g) W.g=guardados();
+  var l=Object.keys(W.g).filter(function(n){ return !v||n.indexOf(v)===0; }).filter(function(n){ return n!==v; }).slice(0,v?8:0);
+  c.innerHTML=l.map(function(n){ var g=W.g[n]; return '<button class="tmw-sug" onmousedown="event.preventDefault()" onclick="tmwPonSug(\''+campo+'\','+(i==null?'null':i)+',\''+n+'\')"><b>'+n+'</b><small>'+esc(g.info)+'</small></button>'; }).join(''); }
+window.tmwPonSug=function(campo,i,n){ if(i==null) W[campo]=n; else W[campo][i]=n; W.g=null; pinta(); };
+window.tmwFoco=function(campo,i,v){ sugiere(campo,i,nTren(v)); };
 window.tmwMasCont=function(lado){ W[lado].push(''); pinta(); };
 window.tmwQuitaCont=function(lado,i){ W[lado].splice(i,1); pinta(); };
 window.tmwModo=function(m){ W.modo=m; pinta(); };
@@ -40584,8 +40612,8 @@ window.tmwComo=function(clave,v){ W.como[clave]=v; pinta(); };
 function chip(n){ if(!n) return ''; var r=buscar(n); if(!r.length) return '<small class="tmw-no">no lo tengo guardado: lo rellenas tú</small>';
   return '<small class="tmw-ok">'+(r.length>1?r.length+' horarios distintos':etiqueta(r[0]).toLowerCase().replace(/^[^ ]+ /,''))+'</small>'; }
 function campo(campo,v,i,ph,sub){ var id=campo+(i==null?'':i);
-  return '<div class="tmw-fld'+(sub?' sub':'')+'"><input inputmode="numeric" placeholder="'+ph+'" value="'+esc(v||'')+'" oninput="tmwSet(\''+campo+'\',this.value'+(i==null?'':','+i)+')">'+
-    '<span id="tmw-r-'+id+'">'+chip(v)+'</span>'+(sub?'<button class="tmw-x" onclick="tmwQuitaCont(\''+campo+'\','+i+')">✕</button>':'')+'</div>'; }
+  return '<div class="tmw-fld'+(sub?' sub':'')+'"><input inputmode="numeric" placeholder="'+ph+'" value="'+esc(v||'')+'" oninput="tmwSet(\''+campo+'\',this.value'+(i==null?'':','+i)+')" onfocus="tmwFoco(\''+campo+'\','+(i==null?'null':i)+',this.value)">'+
+    '<span id="tmw-r-'+id+'">'+chip(v)+'</span>'+(sub?'<button class="tmw-x" onclick="tmwQuitaCont(\''+campo+'\','+i+')">✕</button>':'')+'</div><div class="tmw-sugs'+(sub?' sub':'')+'" id="tmw-s-'+id+'"></div>'; }
 function elegido(x){ var rs=buscar(x.n); if(!rs.length) return null; return rs[W.elige[x.clave]!=null?W.elige[x.clave]:0]; }
 
 function pinta(){
@@ -40662,11 +40690,19 @@ window.tmwAplicar=function(){
 };
 
 // Botón en el formulario de turno a mano (ordinario / trabajado / art. 51-52, no en reservas simples)
+// En una reserva: pasa a turno con trenes (la reserva con tren asignado se trabaja como un turno normal)
+window.tmwDesdeReserva=function(){
+  if(F.tipo==='reserva'){ F.tipo='ordinario'; F.notas=(F.notas?F.notas+' · ':'')+'Reserva con tren asignado'; }
+  else if(F.tipo==='trabajado'&&F.modoTrabajado==='reserva') F.modoTrabajado=null;
+  else if(F.tipo==='art5152'&&F.modoArt5152==='reserva') F.modoArt5152=null;
+  renderFormBody(); tmwAbrir(); };
 var _rfb=renderFormBody;
 renderFormBody=function(){ _rfb.apply(this, arguments);
-  try{ var t=F.tipo; if(!((t==='trabajado'&&F.modoTrabajado!=='reserva')||t==='ordinario'||(t==='art5152'&&F.modoArt5152!=='reserva'))) return;
-    var b=document.getElementById('form-body'); if(!b||b.querySelector('.tmw-entrar')) return;
-    b.insertAdjacentHTML('afterbegin','<button class="tmw-entrar" onclick="tmwAbrir()">🔎 <span><b>Rellenar por número de tren</b><small>Tren alternativo o reserva con tren: te lo relleno con tus datos</small></span><i>›</i></button>'); }catch(e){} };
+  try{ var t=F.tipo, b=document.getElementById('form-body'); if(!b||b.querySelector('.tmw-entrar')) return;
+    var normal=(t==='trabajado'&&F.modoTrabajado!=='reserva')||t==='ordinario'||(t==='art5152'&&F.modoArt5152!=='reserva');
+    var reserva=t==='reserva'||(t==='trabajado'&&F.modoTrabajado==='reserva')||(t==='art5152'&&F.modoArt5152==='reserva');
+    if(normal) b.insertAdjacentHTML('afterbegin','<button class="tmw-entrar" onclick="tmwAbrir()">🔎 <span><b>Rellenar por número de tren</b><small>Tren alternativo o reserva con tren: te lo relleno con tus datos</small></span><i>›</i></button>');
+    else if(reserva) b.insertAdjacentHTML('afterbegin','<button class="tmw-entrar" onclick="tmwDesdeReserva()">🔎 <span><b>Rellenar como alternativo o reserva con tren</b><small>¿Te han asignado un tren? Pon el número y te relleno el turno</small></span><i>›</i></button>'); }catch(e){} };
 
 (function(){ var s=document.createElement('style'); s.textContent=
  '.tmw-entrar{display:flex;align-items:center;gap:10px;width:calc(100% - 24px);margin:10px 12px 4px;padding:12px 14px;border-radius:14px;border:1.5px solid rgba(245,158,11,.6);background:rgba(245,158,11,.12);color:var(--tx,#F8FAFC);font:inherit;text-align:left;cursor:pointer;font-size:20px}'+
@@ -40691,6 +40727,8 @@ renderFormBody=function(){ _rfb.apply(this, arguments);
  '.tmw-q{font-size:15px;font-weight:900;margin:12px 0 8px}'+
  '.tmw-tl{border-left:2px solid #334155;padding-left:12px}.tmw-ev{margin-bottom:10px}.tmw-ev b{font-size:13px}.tmw-ev small{display:block;font-size:11.5px;color:#94A3B8}'+
  '.tmw-tag{font-size:9.5px;font-weight:900;border-radius:5px;padding:1px 5px;margin-left:4px}.tmw-tag.t{background:#14532D;color:#86EFAC}.tmw-tag.d{background:#334155;color:#CBD5E1}'+
+ '.tmw-sugs{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 8px}.tmw-sugs.sub{margin-left:18px}.tmw-sugs:empty{display:none}'+
+ '.tmw-sug{background:#132236;border:1px solid #334155;border-radius:10px;padding:5px 9px;color:#F8FAFC;font:inherit;text-align:left;cursor:pointer}.tmw-sug b{display:block;font-size:13.5px}.tmw-sug small{display:block;font-size:10px;color:#94A3B8;max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'+
  '.tmw-sep{display:inline-block;font-size:10.5px;font-weight:900;color:#DDD6FE;background:#3B1F7A;border-radius:6px;padding:3px 8px;margin:2px 0 8px}';
  document.head.appendChild(s); })();
 })();
