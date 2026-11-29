@@ -40707,15 +40707,27 @@ abrirModalTomaDejeReserva=function(){ _amr.apply(this, arguments);
   try{ var sh=document.querySelector('#ov-toma-deje-reserva .confirm-sh'), tx=sh&&sh.querySelector('.conf-txt'); if(!tx||sh.querySelector('.tmw-rseg')) return;
     tx.insertAdjacentHTML('afterend','<div class="tmw-rseg"><button class="on">⏳ Solo reserva</button><button onclick="tmwResTren()">🚆 Me han dado tren</button></div>'); }catch(e){} };
 // C2 · Día que ya es reserva: «¿Te han dado tren?» (como Pinchar / Verificar, pero rellenando por nº de tren)
-window.tmwPinchaTren=function(){ if(!selDay) return; verificarReserva(); notaRes(); tmwAbrir(); };
+window.tmwPinchaTren=function(){ tmwPinCerrar(); if(!selDay) return; verificarReserva(); notaRes(); tmwAbrir(); };
+window.tmwPinMano=function(){ tmwPinCerrar(); if(!selDay) return; verificarReserva(); };
+window.tmwPinCerrar=function(){ var o=document.getElementById('tmw-pin-ov'); if(o) o.classList.remove('on'); };
+window.tmwPinchar=function(){ if(!selDay) return; var t=selDay.t||{}, o=document.getElementById('tmw-pin-ov');
+  if(!o){ o=document.createElement('div'); o.id='tmw-pin-ov'; o.className='tmw-ov'; o.onclick=function(e){ if(e.target===o) tmwPinCerrar(); }; document.body.appendChild(o); }
+  var f=''; try{ f=new Date(selDay.k+'T12:00').toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'short'}); }catch(e){}
+  o.innerHTML='<div class="tmw-hoja tmw-pinh"><div style="font-size:34px">📌</div><b class="tmw-pt">Pinchar la reserva</b>'+
+    '<small class="tmw-ps">'+(t.reservaHoraToma?'Reserva de '+esc(t.reservaHoraToma)+' a '+esc(t.reservaHoraLlegada||'—')+' · ':'')+esc(f)+'</small>'+
+    '<button class="tmw-op sel tmw-pop" onclick="tmwPinchaTren()"><i>🚆</i><span><b>Con el nº de tren</b><small>Te lo relleno con tus datos: PDF, calendario y Horario General</small></span></button>'+
+    '<button class="tmw-op tmw-pop" onclick="tmwPinMano()"><i>✏️</i><span><b>A mano</b><small>El formulario de siempre</small></span></button>'+
+    '<button class="tmw-b s" style="width:100%" onclick="tmwPinCerrar()">Cancelar</button></div>';
+  o.classList.add('on'); };
 // C3 · Día con turno: «Cambiar tren» al lado de Editar
 window.tmwCambiaTren=function(){ if(!selDay) return; editarTurno(); setTimeout(function(){ tmwAbrir(); W.ida=''; W.vta=''; pinta(); },0); };
 function enTarjeta(){
   var b=document.getElementById('dia-card-body'); if(!b) return;
   var t=selDay&&selDay.t; if(!t) return;
-  if(t.tipo==='reserva'&&!b.querySelector('.tmw-ask')){
+  if(t.tipo==='reserva'){
     var p=b.querySelector('button[onclick="verificarReserva()"]');
-    if(p) p.insertAdjacentHTML('beforebegin','<button class="tmw-ask" onclick="tmwPinchaTren()"><span>🚆 ¿Te han dado tren?</span><em>Poner nº ›</em></button>');
+    if(p&&!p.classList.contains('tmw-pin')){ p.classList.add('tmw-pin'); p.setAttribute('onclick','tmwPinchar()');
+      p.innerHTML='📌 Pinchar / Verificar<small>¿Te han dado tren o has trabajado? Tócalo</small>'; }
   }
   if(/^(ordinario|trabajado|art5152|vuelta-pernocta|pernocta3-intermedio)$/.test(t.tipo)&&!(t.tipo!=='ordinario'&&(t.modoTrabajado==='reserva'||t.modoArt5152==='reserva'))){
     b.querySelectorAll('button.dct-btn-edit[onclick="editarTurno()"]').forEach(function(e){
@@ -40752,6 +40764,9 @@ function enTarjeta(){
  '.tmw-sugs{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 8px}.tmw-sugs.sub{margin-left:18px}.tmw-sugs:empty{display:none}'+
  '.tmw-sug{background:#132236;border:1px solid #334155;border-radius:10px;padding:5px 9px;color:#F8FAFC;font:inherit;text-align:left;cursor:pointer}.tmw-sug b{display:block;font-size:13.5px}.tmw-sug small{display:block;font-size:10px;color:#94A3B8;max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'+
  '.tmw-rseg{display:flex;background:var(--s2,#132236);border-radius:12px;padding:4px;gap:4px;margin:0 0 12px}.tmw-rseg button{flex:1;border:0;background:none;color:var(--tx2,#94A3B8);font-family:inherit;font-weight:800;font-size:13.5px;padding:10px 4px;border-radius:9px;cursor:pointer}.tmw-rseg .on{background:var(--s1,#0D1B2E);color:var(--tx,#F8FAFC)}.tmw-rseg button:last-child{color:#F59E0B}'+
+ '.tmw-pin small{display:block;font-weight:600;font-size:10.5px;color:#FDE68A;opacity:.85;margin-top:2px}'+
+ '.tmw-pinh{padding:16px 16px calc(16px + env(safe-area-inset-bottom));text-align:center}.tmw-pt{display:block;font-size:17px;margin:4px 0 3px}.tmw-ps{display:block;font-size:11.5px;color:#94A3B8;margin-bottom:12px}'+
+ '.tmw-pop{display:flex;align-items:center;gap:10px}.tmw-pop i{font-style:normal;font-size:24px}.tmw-pop.sel b{color:#FDE68A}'+
  '.tmw-ask{display:flex;align-items:center;gap:8px;width:100%;margin-top:8px;padding:10px 12px;background:rgba(245,158,11,.1);border:1.5px dashed rgba(245,158,11,.7);border-radius:12px;color:#FDE68A;font-family:inherit;font-weight:800;font-size:13.5px;cursor:pointer;text-align:left}.tmw-ask span{flex:1}.tmw-ask em{font-style:normal;background:#F59E0B;color:#1C1917;font-weight:900;border-radius:8px;padding:5px 9px;font-size:12px}'+
  '.dct-foot-v2 .tmw-cambia{background:rgba(245,158,11,.12)!important;border:1.5px solid #F59E0B!important;color:#FDE68A!important}'+
  '.tmw-fld input::placeholder{font-weight:500;font-size:16px;color:#94A3B8}'+
